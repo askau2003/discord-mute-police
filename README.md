@@ -1,0 +1,62 @@
+# discord-mute-police
+
+A Discord bot that instantly disconnects members who self-mute or self-deafen from the voice channel, and logs every action to a Discord webhook.
+
+## Why a bot token and not just a webhook
+
+Discord webhooks can only **post messages** into one channel. They cannot kick, move, disconnect or read member state, and they never receive gateway events. Moderating voice requires:
+
+- a bot application with a token,
+- the **Server Members** and **Voice States** privileged intents,
+- the **Move Members** permission (or **Kick Members** for `ACTION=kick`).
+
+The webhook here does the one thing webhooks are good at: it posts an audit trail of what the bot did.
+
+## Setup
+
+1. Create an application at <https://discord.com/developers/applications>, add a **Bot**, copy the token.
+2. Under *Bot → Privileged Gateway Intents*, enable **Server Members Intent**. (Voice States is not privileged, but is requested by the code.)
+3. Invite it with the `bot` scope and the **Move Members** permission.
+4. Make sure the bot's highest role sits **above** everyone it should be able to act on — Discord's role hierarchy is enforced server-side regardless of permissions.
+5. Create a webhook in the channel you want the log in (*Channel → Integrations → Webhooks*).
+
+```bash
+git clone <your-remote> && cd discord-mute-police
+cp .env.example .env     # fill in DISCORD_TOKEN and WEBHOOK_URL
+npm install
+npm start
+```
+
+On NixOS: `nix-shell` gives you Node 22 before running `npm install`.
+
+The code reads plain environment variables, so load `.env` however you prefer — `node --env-file=.env src/index.js` on Node 20.6+, `set -a && . ./.env && set +a`, or systemd's `EnvironmentFile=`.
+
+## Configuration
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `DISCORD_TOKEN` | — | **Required.** Bot token. |
+| `WEBHOOK_URL` | empty | Webhook for action logs. Empty = console only. |
+| `ACTION` | `disconnect` | `disconnect` only pulls them out of voice; `kick` removes them from the server. |
+| `WATCH` | `mute,deaf` | Which states trigger the action. |
+| `GUILD_IDS` | empty | Comma-separated server IDs to act in. Empty = all. |
+| `EXEMPT_ROLE_IDS` | empty | Roles that are never touched. |
+| `EXEMPT_USER_IDS` | empty | Users that are never touched. |
+| `EXEMPT_CHANNEL_IDS` | empty | Voice channels where muting is fine (AFK, meeting rooms). |
+| `GRACE_MS` | `0` | `0` is instant. Otherwise the member gets this many ms to unmute. |
+| `DRY_RUN` | `false` | Log the decision without acting. |
+| `REASON` | see `.env.example` | Audit-log reason. |
+
+Note that Discord's client sets *self-mute* whenever a user self-deafens, so `WATCH=mute` alone already catches deafened users.
+
+## Behaviour
+
+- Triggers on any `VOICE_STATE_UPDATE` where the member is in a voice channel and self-muted/self-deafened — including joining while already muted.
+- Bots are ignored.
+- Server-side mutes/deafens applied by moderators are ignored; only the member's own `self_mute` / `self_deaf` counts.
+- With `ACTION=kick`, a member who is not kickable (guild owner, or a role at/above the bot's) is logged as skipped, not retried.
+- With `GRACE_MS > 0` the state is re-read when the timer fires, so unmuting in time cancels the action.
+
+## Start with `DRY_RUN=true`
+
+Even `disconnect` fires on every mute press, which is disruptive enough to be worth watching first: run with `DRY_RUN=true`, read the webhook log, add exemptions for AFK channels and staff roles, then switch it off. `ACTION=kick` is the irreversible version — kicked members need a fresh invite — so only reach for it deliberately.
