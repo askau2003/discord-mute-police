@@ -9,7 +9,7 @@ export async function logEvent({ level, title, member, channel, details }) {
   if (!config.webhookUrl) return;
 
   const body = {
-    username: 'mute-police',
+    username: 'wrapped-police',
     embeds: [
       {
         title,
@@ -18,7 +18,6 @@ export async function logEvent({ level, title, member, channel, details }) {
         fields: [
           { name: 'Member', value: member ? `<@${member.id}> (\`${member.id}\`)` : 'unknown' },
           { name: 'Channel', value: channel ? `<#${channel.id}>` : 'n/a', inline: true },
-          { name: 'Action', value: config.dryRun ? `${config.action} (dry run)` : config.action, inline: true },
           ...(details ? [{ name: 'Details', value: details }] : []),
         ],
       },

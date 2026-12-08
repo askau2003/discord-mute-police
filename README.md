@@ -1,6 +1,14 @@
-# discord-mute-police
+# wrapped-police 🚓
 
-A Discord bot that instantly disconnects members who self-mute or self-deafen from the voice channel, and logs every action to a Discord webhook.
+**The new addon your server didn't know it needed.**
+
+Do you know a guy who joins voice, hits mute, and just… sits there? Not talking. Not listening. Just *farming hours* so his Discord Wrapped can brag about the 900 hours he "hung out" with you?
+
+This bot is for him.
+
+The second someone self-mutes or self-deafens, wrapped-police pulls them out of the voice channel. No silent AFK, no deafened grinding, no inflated Wrapped. Want the hours? Actually be there.
+
+Every bust gets posted to a webhook channel, so the whole server can see who got caught farming.
 
 ## Why a bot token and not just a webhook
 
@@ -8,7 +16,7 @@ Discord webhooks can only **post messages** into one channel. They cannot kick, 
 
 - a bot application with a token,
 - the **Server Members** and **Voice States** privileged intents,
-- the **Move Members** permission (or **Kick Members** for `ACTION=kick`).
+- the **Move Members** permission.
 
 The webhook here does the one thing webhooks are good at: it posts an audit trail of what the bot did.
 
@@ -21,7 +29,7 @@ The webhook here does the one thing webhooks are good at: it posts an audit trai
 5. Create a webhook in the channel you want the log in (*Channel → Integrations → Webhooks*).
 
 ```bash
-git clone <your-remote> && cd discord-mute-police
+git clone <your-remote> && cd wrapped-police
 cp .env.example .env     # fill in DISCORD_TOKEN and WEBHOOK_URL
 npm install
 npm start
@@ -37,7 +45,6 @@ The code reads plain environment variables, so load `.env` however you prefer �
 | --- | --- | --- |
 | `DISCORD_TOKEN` | — | **Required.** Bot token. |
 | `WEBHOOK_URL` | empty | Webhook for action logs. Empty = console only. |
-| `ACTION` | `disconnect` | `disconnect` only pulls them out of voice; `kick` removes them from the server. |
 | `WATCH` | `mute,deaf` | Which states trigger the action. |
 | `GUILD_IDS` | empty | Comma-separated server IDs to act in. Empty = all. |
 | `EXEMPT_ROLE_IDS` | empty | Roles that are never touched. |
@@ -54,9 +61,8 @@ Note that Discord's client sets *self-mute* whenever a user self-deafens, so `WA
 - Triggers on any `VOICE_STATE_UPDATE` where the member is in a voice channel and self-muted/self-deafened — including joining while already muted.
 - Bots are ignored.
 - Server-side mutes/deafens applied by moderators are ignored; only the member's own `self_mute` / `self_deaf` counts.
-- With `ACTION=kick`, a member who is not kickable (guild owner, or a role at/above the bot's) is logged as skipped, not retried.
 - With `GRACE_MS > 0` the state is re-read when the timer fires, so unmuting in time cancels the action.
 
 ## Start with `DRY_RUN=true`
 
-Even `disconnect` fires on every mute press, which is disruptive enough to be worth watching first: run with `DRY_RUN=true`, read the webhook log, add exemptions for AFK channels and staff roles, then switch it off. `ACTION=kick` is the irreversible version — kicked members need a fresh invite — so only reach for it deliberately.
+The bot fires on every mute press, so see who would get caught before you unleash it: run with `DRY_RUN=true`, read the webhook log, add exemptions for AFK channels and staff roles, then switch it off.

@@ -1,7 +1,7 @@
 {
-  "name": "discord-mute-police",
+  "name": "wrapped-police",
   "version": "1.0.0",
-  "description": "Discord bot that instantly disconnects members who self-mute or self-deafen in voice, and logs every action to a webhook.",
+  "description": "Discord bot that disconnects members who self-mute or self-deafen to farm voice hours for their Discord Wrapped.",
   "type": "module",
   "main": "src/index.js",
   "scripts": {

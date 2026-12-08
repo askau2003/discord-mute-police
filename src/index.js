@@ -24,38 +24,21 @@ async function enforce(state, offence) {
   const member = state.member;
   const channel = state.channel;
 
-  const required = config.action === 'kick' ? PermissionFlagsBits.KickMembers : PermissionFlagsBits.MoveMembers;
-  if (!state.guild.members.me?.permissions.has(required)) {
-    await logEvent({
-      level: 'error',
-      title: 'Missing permission',
-      member,
-      channel,
-      details: `Bot lacks ${config.action === 'kick' ? 'Kick Members' : 'Move Members'}`,
-    });
-    return;
-  }
-
-  // member.kickable also covers role hierarchy and guild ownership, which permissions alone do not.
-  if (config.action === 'kick' && !member.kickable) {
-    await logEvent({ level: 'skipped', title: 'Not kickable', member, channel, details: 'Role hierarchy or guild owner' });
+  if (!state.guild.members.me?.permissions.has(PermissionFlagsBits.MoveMembers)) {
+    await logEvent({ level: 'error', title: 'Missing permission', member, channel, details: 'Bot lacks Move Members' });
     return;
   }
 
   if (config.dryRun) {
-    await logEvent({ level: 'skipped', title: `Would ${config.action} (${offence})`, member, channel, details: 'DRY_RUN=true' });
+    await logEvent({ level: 'skipped', title: `Would disconnect (${offence})`, member, channel, details: 'DRY_RUN=true' });
     return;
   }
 
   try {
-    if (config.action === 'kick') {
-      await member.kick(`${config.reason}: ${offence}`);
-    } else {
-      await member.voice.disconnect(`${config.reason}: ${offence}`);
-    }
-    await logEvent({ level: 'acted', title: `${config.action === 'kick' ? 'Kicked' : 'Disconnected'} (${offence})`, member, channel });
+    await member.voice.disconnect(`${config.reason}: ${offence}`);
+    await logEvent({ level: 'acted', title: `🚜 Hour farmer caught — disconnected (${offence})`, member, channel });
   } catch (error) {
-    await logEvent({ level: 'error', title: `Failed to ${config.action}`, member, channel, details: error.message });
+    await logEvent({ level: 'error', title: 'Failed to disconnect', member, channel, details: error.message });
   }
 }
 
@@ -98,7 +81,7 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
 
 client.once(Events.ClientReady, (ready) => {
   console.log(
-    `Logged in as ${ready.user.tag} — action=${config.action} watch=${[...config.watch].join(',')} grace=${config.graceMs}ms dryRun=${config.dryRun}`,
+    `Logged in as ${ready.user.tag} — watch=${[...config.watch].join(',')} grace=${config.graceMs}ms dryRun=${config.dryRun}`,
   );
 });
 

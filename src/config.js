@@ -21,11 +21,6 @@ if (!token) {
   throw new Error('DISCORD_TOKEN is required. A webhook URL alone cannot moderate voice.');
 }
 
-const action = (process.env.ACTION ?? 'disconnect').toLowerCase();
-if (!['kick', 'disconnect'].includes(action)) {
-  throw new Error(`ACTION must be "kick" or "disconnect", got "${action}".`);
-}
-
 const watch = new Set(
   (process.env.WATCH ?? 'mute,deaf')
     .split(',')
@@ -40,7 +35,6 @@ for (const entry of watch) {
 
 export const config = {
   token,
-  action,
   watch,
   guildIds: idList(process.env.GUILD_IDS),
   exemptRoleIds: idList(process.env.EXEMPT_ROLE_IDS),
@@ -49,5 +43,5 @@ export const config = {
   graceMs: int(process.env.GRACE_MS, 0),
   webhookUrl: process.env.WEBHOOK_URL ?? '',
   dryRun: bool(process.env.DRY_RUN, false),
-  reason: process.env.REASON ?? 'Self-muted or self-deafened in a voice channel',
+  reason: process.env.REASON ?? 'Farming voice hours for Discord Wrapped',
 };
