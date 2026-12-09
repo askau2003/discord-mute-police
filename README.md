@@ -24,7 +24,7 @@ The webhook here does the one thing webhooks are good at: it posts an audit trai
 
 1. Create an application at <https://discord.com/developers/applications>, add a **Bot**, copy the token.
 2. Under *Bot → Privileged Gateway Intents*, enable **Server Members Intent**. (Voice States is not privileged, but is requested by the code.)
-3. Invite it with the `bot` scope and the **Move Members** permission.
+3. Invite it with the `bot` scope and the **Move Members**, **View Channel** and **Connect** permissions (the last two are needed for `idle`).
 4. Make sure the bot's highest role sits **above** everyone it should be able to act on — Discord's role hierarchy is enforced server-side regardless of permissions.
 5. Create a webhook in the channel you want the log in (*Channel → Integrations → Webhooks*).
 
@@ -45,7 +45,8 @@ The code reads plain environment variables, so load `.env` however you prefer �
 | --- | --- | --- |
 | `DISCORD_TOKEN` | — | **Required.** Bot token. |
 | `WEBHOOK_URL` | empty | Webhook for action logs. Empty = console only. |
-| `WATCH` | `mute,deaf` | Which states trigger the action. |
+| `WATCH` | `mute,deaf,idle` | Which states trigger the action. `idle` = hasn't talked for `IDLE_MS`. |
+| `IDLE_MS` | `300000` | How long a member may stay silent before being disconnected. |
 | `GUILD_IDS` | empty | Comma-separated server IDs to act in. Empty = all. |
 | `EXEMPT_ROLE_IDS` | empty | Roles that are never touched. |
 | `EXEMPT_USER_IDS` | empty | Users that are never touched. |
@@ -62,6 +63,15 @@ Note that Discord's client sets *self-mute* whenever a user self-deafens, so `WA
 - Bots are ignored.
 - Server-side mutes/deafens applied by moderators are ignored; only the member's own `self_mute` / `self_deaf` counts.
 - With `GRACE_MS > 0` the state is re-read when the timer fires, so unmuting in time cancels the action.
+
+### Silence (`idle`)
+
+Discord only tells a bot who is speaking in the voice channel the bot itself is connected to, and a bot can only be in one voice channel per server. So with `idle` enabled the bot joins the busiest voice channel in each server (ignoring the AFK channel and `EXEMPT_CHANNEL_IDS`), sits there muted, and follows the crowd when another channel gets busier. It re-evaluates every 30 seconds.
+
+- Anyone in that channel who hasn't produced audio for `IDLE_MS` is disconnected.
+- The silence clock starts when the member joins, or when the bot arrives — nobody is punished for time the bot couldn't hear them.
+- Members in other channels are not checked for silence (the mute/deaf rules still apply everywhere).
+- The bot is visible in the channel it watches.
 
 ## Start with `DRY_RUN=true`
 

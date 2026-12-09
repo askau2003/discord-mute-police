@@ -1,0 +1,92 @@
+import { ChannelType } from 'discord.js';
+import { getVoiceConnection, joinVoiceChannel, VoiceConnectionStatus } from '@discordjs/voice';
+import { config } from './config.js';
+import { enforce, isExempt } from './enforce.js';
+import { logEvent } from './webhook.js';
+
+const TICK_MS = 30_000;
+const lastSpoke = new Map();
+const wired = new WeakSet();
+const key = (guildId, userId) => `${guildId}:${userId}`;
+
+const watchedMembers = (channel) =>
+  channel.members.filter((member) => !member.user.bot && !isExempt(member, channel.id));
+
+function pickChannel(guild) {
+  let best = null;
+  let bestCount = 0;
+  for (const channel of guild.channels.cache.values()) {
+    if (channel.type !== ChannelType.GuildVoice && channel.type !== ChannelType.GuildStageVoice) continue;
+    if (channel.id === guild.afkChannelId || config.exemptChannelIds.has(channel.id)) continue;
+    if (!channel.joinable) continue;
+    const count = watchedMembers(channel).size;
+    if (count > bestCount) {
+      best = channel;
+      bestCount = count;
+    }
+  }
+  return best;
+}
+
+function listen(channel) {
+  const { guild } = channel;
+  const connection = joinVoiceChannel({
+    channelId: channel.id,
+    guildId: guild.id,
+    adapterCreator: guild.voiceAdapterCreator,
+    selfDeaf: false,
+    selfMute: true,
+  });
+
+  // Members are only judged on time the bot could actually hear them.
+  const now = Date.now();
+  for (const member of channel.members.values()) lastSpoke.set(key(guild.id, member.id), now);
+
+  if (!wired.has(connection)) {
+    wired.add(connection);
+    connection.receiver.speaking.on('start', (userId) => lastSpoke.set(key(guild.id, userId), Date.now()));
+    connection.on(VoiceConnectionStatus.Disconnected, () => connection.destroy());
+    connection.on('error', (error) => logEvent({ level: 'error', title: 'Voice connection error', channel, details: error.message }));
+  }
+}
+
+async function checkGuild(guild) {
+  const target = pickChannel(guild);
+  const connection = getVoiceConnection(guild.id);
+  const currentId = connection?.joinConfig.channelId;
+
+  if (!target) {
+    connection?.destroy();
+    return;
+  }
+  if (target.id !== currentId) {
+    listen(target);
+    return;
+  }
+
+  const now = Date.now();
+  for (const member of watchedMembers(target).values()) {
+    const k = key(guild.id, member.id);
+    if (!lastSpoke.has(k)) lastSpoke.set(k, now);
+    if (now - lastSpoke.get(k) < config.idleMs) continue;
+    lastSpoke.delete(k);
+    await enforce(member.voice, `silent for ${Math.round(config.idleMs / 60_000)} min`);
+  }
+}
+
+export function onVoiceStateUpdate(oldState, newState) {
+  if (oldState.channelId === newState.channelId) return;
+  const k = key(newState.guild.id, newState.id);
+  const watchedId = getVoiceConnection(newState.guild.id)?.joinConfig.channelId;
+  if (newState.channelId && newState.channelId === watchedId) lastSpoke.set(k, Date.now());
+  else lastSpoke.delete(k);
+}
+
+export function startIdleWatch(client) {
+  setInterval(() => {
+    for (const guild of client.guilds.cache.values()) {
+      if (config.guildIds.size > 0 && !config.guildIds.has(guild.id)) continue;
+      checkGuild(guild).catch((error) => console.error(`Idle check failed in ${guild.id}: ${error.message}`));
+    }
+  }, TICK_MS);
+}

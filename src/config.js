@@ -22,14 +22,14 @@ if (!token) {
 }
 
 const watch = new Set(
-  (process.env.WATCH ?? 'mute,deaf')
+  (process.env.WATCH ?? 'mute,deaf,idle')
     .split(',')
     .map((entry) => entry.trim().toLowerCase())
     .filter(Boolean),
 );
 for (const entry of watch) {
-  if (!['mute', 'deaf'].includes(entry)) {
-    throw new Error(`WATCH accepts "mute" and "deaf", got "${entry}".`);
+  if (!['mute', 'deaf', 'idle'].includes(entry)) {
+    throw new Error(`WATCH accepts "mute", "deaf" and "idle", got "${entry}".`);
   }
 }
 
@@ -41,6 +41,7 @@ export const config = {
   exemptUserIds: idList(process.env.EXEMPT_USER_IDS),
   exemptChannelIds: idList(process.env.EXEMPT_CHANNEL_IDS),
   graceMs: int(process.env.GRACE_MS, 0),
+  idleMs: int(process.env.IDLE_MS, 300_000),
   webhookUrl: process.env.WEBHOOK_URL ?? '',
   dryRun: bool(process.env.DRY_RUN, false),
   reason: process.env.REASON ?? 'Farming voice hours for Discord Wrapped',

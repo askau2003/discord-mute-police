@@ -1,6 +1,7 @@
-import { Client, Events, GatewayIntentBits, PermissionFlagsBits } from 'discord.js';
+import { Client, Events, GatewayIntentBits } from 'discord.js';
 import { config } from './config.js';
-import { logEvent } from './webhook.js';
+import { enforce, isExempt } from './enforce.js';
+import { onVoiceStateUpdate, startIdleWatch } from './idle.js';
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildMembers],
@@ -15,37 +16,12 @@ const offenceOf = (state) => {
   return null;
 };
 
-const isExempt = (member, channelId) =>
-  config.exemptUserIds.has(member.id) ||
-  config.exemptChannelIds.has(channelId) ||
-  member.roles.cache.some((role) => config.exemptRoleIds.has(role.id));
-
-async function enforce(state, offence) {
-  const member = state.member;
-  const channel = state.channel;
-
-  if (!state.guild.members.me?.permissions.has(PermissionFlagsBits.MoveMembers)) {
-    await logEvent({ level: 'error', title: 'Missing permission', member, channel, details: 'Bot lacks Move Members' });
-    return;
-  }
-
-  if (config.dryRun) {
-    await logEvent({ level: 'skipped', title: `Would disconnect (${offence})`, member, channel, details: 'DRY_RUN=true' });
-    return;
-  }
-
-  try {
-    await member.voice.disconnect(`${config.reason}: ${offence}`);
-    await logEvent({ level: 'acted', title: `🚜 Hour farmer caught — disconnected (${offence})`, member, channel });
-  } catch (error) {
-    await logEvent({ level: 'error', title: 'Failed to disconnect', member, channel, details: error.message });
-  }
-}
-
 client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
   const member = newState.member;
   if (!member || member.user.bot) return;
   if (config.guildIds.size > 0 && !config.guildIds.has(newState.guild.id)) return;
+
+  if (config.watch.has('idle')) onVoiceStateUpdate(oldState, newState);
 
   const key = `${newState.guild.id}:${member.id}`;
   const offence = offenceOf(newState);
@@ -81,8 +57,9 @@ client.on(Events.VoiceStateUpdate, async (oldState, newState) => {
 
 client.once(Events.ClientReady, (ready) => {
   console.log(
-    `Logged in as ${ready.user.tag} — watch=${[...config.watch].join(',')} grace=${config.graceMs}ms dryRun=${config.dryRun}`,
+    `Logged in as ${ready.user.tag} — watch=${[...config.watch].join(',')} grace=${config.graceMs}ms idle=${config.idleMs}ms dryRun=${config.dryRun}`,
   );
+  if (config.watch.has('idle')) startIdleWatch(ready);
 });
 
 process.on('SIGINT', () => client.destroy().finally(() => process.exit(0)));
